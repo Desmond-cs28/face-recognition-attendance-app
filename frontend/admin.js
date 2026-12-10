@@ -4,6 +4,10 @@ const YearOfStudy = { First: "1", Second: "2", Third: "3", Fourth: "4" };
 const Badge = { Ready: "is_ready" };
 const NewStudentId = "";
 const EmptySelection = 0;
+const TokenKey = "registry_token";
+const AuthHeader = "Authorization";
+const AuthScheme = "Bearer";
+const JsonType = "application/json";
 
 const login_wrap = document.querySelector("#login_wrap");
 const login_form = document.querySelector("#login_form");
@@ -25,6 +29,28 @@ function show_registry(visible) {
   registry.hidden = !visible;
 }
 
+function save_token(payload) {
+  if (!payload || !payload.token) return;
+  sessionStorage.setItem(TokenKey, payload.token);
+}
+
+function clear_token() {
+  sessionStorage.removeItem(TokenKey);
+}
+
+function auth_headers(extra) {
+  const headers = { ...(extra || {}) };
+  const token = sessionStorage.getItem(TokenKey);
+  if (token) headers[AuthHeader] = `${AuthScheme} ${token}`;
+  return headers;
+}
+
+function api_fetch(url, options) {
+  const settings = { ...(options || {}) };
+  settings.headers = auth_headers(settings.headers);
+  return fetch(url, settings);
+}
+
 async function read_json(response) {
   const payload = await response.json();
   if (response.status === HttpStatus.Unauthorized) {
@@ -36,9 +62,9 @@ async function read_json(response) {
 }
 
 async function refresh() {
-  const student_response = await fetch("/api/students");
+  const student_response = await api_fetch("/api/students");
   students = await read_json(student_response);
-  const attendance_response = await fetch("/api/attendance/today");
+  const attendance_response = await api_fetch("/api/attendance/today");
   const today = await read_json(attendance_response);
   paint_roster();
   paint_attendance(today);
@@ -136,7 +162,7 @@ function clear_edit() {
 async function remove_student(student) {
   const confirmed = window.confirm(`Remove ${student.name} from the registry?`);
   if (!confirmed) return;
-  const response = await fetch(`/api/students/${student.id}`, { method: "DELETE" });
+  const response = await api_fetch(`/api/students/${student.id}`, { method: "DELETE" });
   await read_json(response);
   if (editing_id === String(student.id)) clear_edit();
   await refresh();
@@ -149,23 +175,31 @@ login_form.addEventListener("submit", async (event) => {
     username: login_form.elements.username.value.trim(),
     password: login_form.elements.password.value,
   };
-  const response = await fetch("/api/admin/login", {
+  const response = await api_fetch("/api/admin/login", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": JsonType },
     body: JSON.stringify(payload),
   });
-  if (response.status === HttpStatus.Unauthorized) {
-    const body = await response.json();
-    login_error.textContent = body.message;
+  const body = await response.json();
+  if (!response.ok) {
+    login_error.textContent = body.message || "Sign in failed.";
     return;
   }
+  save_token(body);
   show_registry(true);
   clear_edit();
-  await refresh();
+  try {
+    await refresh();
+  } catch (error) {
+    show_registry(false);
+    clear_token();
+    login_error.textContent = error.message;
+  }
 });
 
 sign_out.addEventListener("click", async () => {
-  await fetch("/api/admin/logout", { method: "POST" });
+  await api_fetch("/api/admin/logout", { method: "POST" });
+  clear_token();
   show_registry(false);
 });
 
@@ -188,7 +222,7 @@ student_form.addEventListener("submit", async (event) => {
   }
   const url = creating ? "/api/students" : `/api/students/${editing_id}`;
   try {
-    const response = await fetch(url, { method: "POST", body });
+    const response = await api_fetch(url, { method: "POST", body });
     await read_json(response);
     clear_edit();
     await refresh();
@@ -199,7 +233,7 @@ student_form.addEventListener("submit", async (event) => {
 
 student_form.elements.photo.required = true;
 
-fetch("/api/admin/session")
+api_fetch("/api/admin/session")
   .then((response) => response.json())
   .then((session) => {
     if (!session.signed_in) return;

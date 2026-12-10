@@ -6,10 +6,12 @@ from datetime import timedelta
 
 from flask import Flask, abort, jsonify, request, send_from_directory, session
 
+from admin_auth import issue_token, revoke_token, token_from_header, token_is_valid
 from constants import (
     ADMIN_PASSWORD_ENV,
     ADMIN_USERNAME,
     ASSET_FILES,
+    AUTH_HEADER,
     DATA_URL_SEPARATOR,
     DEFAULT_ADMIN_PASSWORD,
     DEFAULT_APP_PORT,
@@ -77,8 +79,14 @@ def admin_password():
     return os.environ.get(ADMIN_PASSWORD_ENV, DEFAULT_ADMIN_PASSWORD)
 
 
+def request_token():
+    return token_from_header(request.headers.get(AUTH_HEADER))
+
+
 def signed_in():
-    return session.get(SESSION_KEY) == ADMIN_USERNAME
+    if session.get(SESSION_KEY) == ADMIN_USERNAME:
+        return True
+    return token_is_valid(request_token())
 
 
 def fail(message, status=HttpStatus.BAD_REQUEST):
@@ -192,7 +200,7 @@ def login():
     if username == ADMIN_USERNAME and password == admin_password():
         session[SESSION_KEY] = ADMIN_USERNAME
         session.permanent = True
-        return jsonify({"signed_in": True})
+        return jsonify({"signed_in": True, "token": issue_token()})
     return fail(
         "Those details do not match the registry office login.",
         HttpStatus.UNAUTHORIZED,
@@ -201,6 +209,7 @@ def login():
 
 @app.post("/api/admin/logout")
 def logout():
+    revoke_token(request_token())
     session.pop(SESSION_KEY, None)
     return jsonify({"signed_in": False})
 
