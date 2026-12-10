@@ -325,7 +325,6 @@ check_button.addEventListener("click", request_location);
 scan_button.addEventListener("click", take_attendance);
 camera_button.addEventListener("click", start_camera);
 request_location();
-start_camera();
 setInterval(() => {
   const clock = new Date().toLocaleTimeString("en-GB", { timeZone: ClockZone, hour: "2-digit", minute: "2-digit" });
   document.querySelector(".place").textContent = `Manya Jorpanya · ${clock}`;

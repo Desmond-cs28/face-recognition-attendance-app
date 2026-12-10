@@ -2,7 +2,7 @@
 
 import os
 
-from constants import KNOWN_FACES_DIR, PHOTO_EXTENSIONS
+from constants import EMPTY_TEXT, KNOWN_FACES_DIR, PHOTO_EXTENSIONS
 from database import find_by_source, insert_student, registry_is_empty
 from faces import encode_portrait, encoding_bytes
 from names import display_name
@@ -28,17 +28,20 @@ def import_known_faces(connection, now_iso):
         if find_by_source(connection, filename) is not None:
             continue
         path = os.path.join(folder, filename)
-        with open(path, "rb") as handle:
-            encoding, problem = encode_portrait(handle.read())
+        try:
+            with open(path, "rb") as handle:
+                encoding, problem = encode_portrait(handle.read())
+        except (OSError, ValueError):
+            continue
         if problem is not None or encoding is None:
             continue
         insert_student(
             connection,
             {
                 "name": display_name(filename),
-                "index_number": "",
-                "program": "",
-                "year_of_study": "",
+                "index_number": EMPTY_TEXT,
+                "program": EMPTY_TEXT,
+                "year_of_study": EMPTY_TEXT,
                 "photo_path": path,
                 "source_filename": filename,
                 "encoding": encoding_bytes(encoding),
